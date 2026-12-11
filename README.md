@@ -6,11 +6,15 @@ When a company changes shape, people leave or move, and their old access often s
 
 ## How to run
 
-Requires Python 3.9+ and nothing else. Run everything from the repo root.
+Requires Python 3.9+ and nothing else. Run everything from the repo root. On Windows, use `python` instead of `python3`.
 
 ```bash
+# 0. Get the code
+git clone https://github.com/elvingeorge2025/access-review.git
+cd access-review
+
 # 1. Run the review (writes findings.csv and prints a summary)
-python3 src/review.py --users data/users.csv --access data/access.csv
+python3 src/review.py --as-of 2026-12-11
 
 # 2. Count findings by severity with Bash
 bash scripts/summary.sh findings.csv
@@ -28,7 +32,7 @@ Options for `review.py`:
 | `--output` | `findings.csv` | where findings are written |
 | `--as-of` | today | review date (`YYYY-MM-DD`), used by the dormant check |
 
-The sample data was built around 2026-12-11. For output identical to the sample below, add `--as-of 2026-12-11`. To regenerate the fake data: `python3 scripts/make_fake_data.py`.
+The sample data was built around 2026-12-11, so use `--as-of 2026-12-11` to get the output shown below. Without it the review runs against today's date and more accounts will count as dormant. The generator uses a fixed seed and is deterministic: `python3 scripts/make_fake_data.py` recreates the committed CSV files exactly.
 
 ## Sample output
 
@@ -44,9 +48,19 @@ Details written to findings.csv
 account,check,severity,reason
 crm-a-e9002,orphan_account,High,No matching employee for ID 'E9002' on CRM-A
 email-e1011,leaver_active,High,Rosa Dunn left on 2026-09-23 but still has viewer access to Email (logged in 2026-11-11 after leaving)
-risk-b-e1014,privileged_wrong_person,High,"Priya Brook (Finance) holds privileged admin on Risk-B: moved role, admin rights likely left over"
+claims-b-e1014,privileged_wrong_person,High,"Priya Brook (Finance) holds privileged admin on Claims-B: moved role, admin rights likely left over"
 claims-b-e1030,cross_group_access,Medium,Liam Ellis is in group A but can use Claims-B (group B only)
 email-e1020,dormant_account,Low,No login for 120 days on Email (last 2026-08-13)
+```
+
+`scripts/summary.sh` gives the same totals from the CSV:
+
+```
+      9 High
+      8 Medium
+      7 Low
+---
+24 findings: 9 High, 8 Medium, 7 Low
 ```
 
 ## Input files
@@ -73,11 +87,12 @@ One account can appear under more than one check. That is intentional: each chec
 ```
 access-review/
   README.md
-  data/               fake users.csv, access.csv
-  src/review.py       the Python tool
-  scripts/summary.sh  Bash: counts findings by severity (cut | sort | uniq)
+  LICENSE
+  data/                       fake users.csv, access.csv
+  src/review.py               the Python tool
+  scripts/summary.sh          Bash: counts findings by severity (cut | sort | uniq)
   scripts/make_fake_data.py   regenerates the fake data, with planted problems
-  tests/test_review.py        5 small tests, one per check
+  tests/test_review.py        6 small tests: one per check, plus bad-date handling
 ```
 
 ## Limitations
@@ -87,4 +102,8 @@ access-review/
 - The rules are simple on purpose: a fixed 90-day dormancy limit, and only IT and Security count as allowed to hold admin rights.
 - Every row in `access.csv` is treated as a live account, since the file has no enabled/disabled flag.
 - Business groups are just `A` and `B`. Real separation rules would be richer than that.
-- No handling of duplicate IDs, date typos or other messy data beyond checking the required columns exist.
+- Unreadable dates produce a warning and are ignored (a bad `end_date` is dropped; a bad `last_login` skips only the dormant check for that row). Duplicate IDs and other messy data are not validated beyond checking the required columns exist.
+
+## Licence
+
+MIT. See `LICENSE`.

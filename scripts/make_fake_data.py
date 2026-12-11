@@ -101,7 +101,7 @@ for emp, plans in leaver_plan.items():
         add(emp, system, role, priv, login)
 
 # Planted: moved people keep their old-group access (cross-group), one with admin.
-for emp in MOVED:
+for emp in sorted(MOVED):
     g = U[emp]["business_group"]
     add(emp, "Email", "viewer", "no", recent())
     add(emp, own_group_system(g), "editor", "no", recent())

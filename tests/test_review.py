@@ -59,3 +59,18 @@ def test_dormant_after_90_days_or_never_logged_in():
     result = review.check_dormant([], access, AS_OF)
     assert {f[0] for f in result} == {"stale", "never"}
     assert all(f[2] == "Low" for f in result)
+
+def test_bad_dates_warn_and_do_not_crash(tmp_path, capsys):
+    (tmp_path / "u.csv").write_text(
+        "employee_id,name,department,status,end_date,business_group\n"
+        "E1,Test One,Sales,leaver,not-a-date,A\n")
+    (tmp_path / "a.csv").write_text(
+        "account,employee_id,system,role,privileged,last_login,system_group\n"
+        "acc1,E1,Email,viewer,no,31/12/2026,shared\n")
+    out = tmp_path / "f.csv"
+    code = review.main(["--users", str(tmp_path / "u.csv"), "--access", str(tmp_path / "a.csv"),
+                        "--output", str(out), "--as-of", "2026-12-11"])
+    captured = capsys.readouterr()
+    assert code == 0
+    assert captured.err.count("warning:") == 2              # one per bad date
+    assert "1 finding: 1 High, 0 Medium, 0 Low" in captured.out   # leaver still caught

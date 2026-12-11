@@ -38,6 +38,36 @@ def parse_date(text):
     return datetime.strptime(text, "%Y-%m-%d").date() if text else None
 
 
+def safe_date(text):
+    """Like parse_date, but returns None for an unreadable date instead of crashing."""
+    try:
+        return parse_date(text)
+    except ValueError:
+        return None
+
+
+def warn_bad_dates(users, access):
+    """Print one warning per unreadable date (to stderr) and return how many there were.
+
+    Row numbers count the header as row 1, so the first data row is row 2.
+    The checks tolerate bad dates: a bad end_date is ignored, and a row with a
+    bad last_login is skipped by the dormant check only (the other four checks
+    still run on it, so a leaver is never missed because of a typo).
+    """
+    bad = 0
+    for n, u in enumerate(users, start=2):
+        if u["end_date"] and safe_date(u["end_date"]) is None:
+            print(f"warning: users row {n} ({u['employee_id']}): unreadable end_date "
+                  f"'{u['end_date']}', ignored", file=sys.stderr)
+            bad += 1
+    for n, row in enumerate(access, start=2):
+        if row["last_login"] and safe_date(row["last_login"]) is None:
+            print(f"warning: access row {n} ({row['account']}): unreadable last_login "
+                  f"'{row['last_login']}', dormant check skipped for this row", file=sys.stderr)
+            bad += 1
+    return bad
+
+
 def index_users(users):
     return {u["employee_id"]: u for u in users}
 
@@ -53,7 +83,7 @@ def check_leaver_active(users, access):
         u = by_id.get(row["employee_id"])
         if u and u["status"] == "leaver":
             reason = f"{u['name']} left on {u['end_date'] or 'unknown date'} but still has {row['role']} access to {row['system']}"
-            end, login = parse_date(u["end_date"]), parse_date(row["last_login"])
+            end, login = safe_date(u["end_date"]), safe_date(row["last_login"])
             if end and login and login > end:
                 reason += f" (logged in {login} after leaving)"
             out.append((row["account"], "leaver_active", "High", reason))
@@ -110,7 +140,9 @@ def check_dormant(users, access, as_of):
     """Low: no login for more than DORMANT_DAYS days (or never logged in)."""
     out = []
     for row in access:
-        login = parse_date(row["last_login"])
+        login = safe_date(row["last_login"])
+        if login is None and row["last_login"]:
+            continue  # unreadable date: already warned about, cannot judge dormancy
         if login is None:
             out.append((row["account"], "dormant_account", "Low",
                         f"No login recorded for {row['system']}"))
@@ -162,10 +194,13 @@ def main(argv=None):
         print(f"error: {e}", file=sys.stderr)
         return 1
 
+    bad_dates = warn_bad_dates(users, access)
     findings = run_checks(users, access, args.as_of)
     write_findings(findings, args.output)
     print(summary_line(findings))
     print(f"Details written to {args.output}")
+    if bad_dates:
+        print(f"Note: {bad_dates} unreadable date(s) were ignored (see warnings above)")
     return 0
 
 
