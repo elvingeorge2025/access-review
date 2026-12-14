@@ -60,6 +60,7 @@ def test_dormant_after_90_days_or_never_logged_in():
     assert {f[0] for f in result} == {"stale", "never"}
     assert all(f[2] == "Low" for f in result)
 
+
 def test_bad_dates_warn_and_do_not_crash(tmp_path, capsys):
     (tmp_path / "u.csv").write_text(
         "employee_id,name,department,status,end_date,business_group\n"
@@ -71,6 +72,6 @@ def test_bad_dates_warn_and_do_not_crash(tmp_path, capsys):
     code = review.main(["--users", str(tmp_path / "u.csv"), "--access", str(tmp_path / "a.csv"),
                         "--output", str(out), "--as-of", "2026-12-11"])
     captured = capsys.readouterr()
-    assert code == 0
+    assert code == 1                                         # a High finding exists
     assert captured.err.count("warning:") == 2              # one per bad date
     assert "1 finding: 1 High, 0 Medium, 0 Low" in captured.out   # leaver still caught

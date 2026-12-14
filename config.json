@@ -1,0 +1,4 @@
+{
+  "dormant_days": 90,
+  "privileged_departments": ["IT", "Security"]
+}
