@@ -6,12 +6,20 @@ on:
   pull_request:
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
+    test:
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.12", "3.13"]
+        include:
+          # ubuntu-latest is now Ubuntu 26.04, which has no Python 3.9 build,
+          # so the 3.9 job runs on an older runner.
+          - python-version: "3.9"
+            os: ubuntu-22.04
+          - python-version: "3.12"
+            os: ubuntu-latest
+          - python-version: "3.13"
+            os: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
