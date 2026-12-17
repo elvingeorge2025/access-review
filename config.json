@@ -1,4 +1,10 @@
 {
   "dormant_days": 90,
-  "privileged_departments": ["IT", "Security"]
+  "disabled_retention_days": 90,
+  "privileged_departments": ["IT", "Security"],
+  "sod_rules": [
+    {"name": "request_and_approve", "roles": ["requester", "approver"], "same_system": true, "severity": "High"},
+    {"name": "admin_and_approve", "roles": ["admin", "approver"], "same_system": true, "severity": "High"},
+    {"name": "edit_and_approve", "roles": ["editor", "approver"], "same_system": true, "severity": "Medium"}
+  ]
 }

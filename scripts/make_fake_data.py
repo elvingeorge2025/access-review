@@ -71,12 +71,12 @@ U = {u["employee_id"]: u for u in users}
 rows, used = [], set()
 
 
-def add(emp, system, role, priv, login, account=None):
+def add(emp, system, role, priv, login, account=None, status="enabled"):
     account = account or f"{system.lower()}-{emp.lower()}"
     used.add((emp, system))
     rows.append({"account": account, "employee_id": emp, "system": system,
                  "role": role, "privileged": priv, "last_login": login,
-                 "system_group": SYSTEMS[system]})
+                 "system_group": SYSTEMS[system], "account_status": status})
 
 
 def other_group_system(group):
@@ -101,7 +101,7 @@ for emp, plans in leaver_plan.items():
         add(emp, system, role, priv, login)
 
 # Planted: moved people keep their old-group access (cross-group), one with admin.
-for emp in sorted(MOVED):
+for emp in sorted(MOVED):  # sorted: set order varies between runs
     g = U[emp]["business_group"]
     add(emp, "Email", "viewer", "no", recent())
     add(emp, own_group_system(g), "editor", "no", recent())
@@ -115,7 +115,7 @@ for emp in sorted(MOVED):
 # Planted: orphan accounts (no matching employee).
 rows.append({"account": "svc-batch-legacy", "employee_id": "", "system": "ERP-A",
              "role": "admin", "privileged": "yes", "last_login": days_ago(15),
-             "system_group": "A"})
+             "system_group": "A", "account_status": "enabled"})
 add("E9001", "Intranet", "editor", "no", days_ago(200), account="intranet-e9001")
 add("E9002", "CRM-A", "viewer", "no", days_ago(8), account="crm-a-e9002")
 
@@ -155,6 +155,86 @@ for acct, ago in (("email-e1020", 120), ("email-e1021", 95), ("email-e1033", 210
     by_account[acct]["last_login"] = days_ago(ago)
 by_account["email-e1049"]["last_login"] = ""
 
+# ---------- Phase 2, step 1: account status ----------
+# Everything added from here on uses no random numbers, so every row above
+# stays exactly as it was.
+def days_since_left(emp):
+    return (AS_OF - date.fromisoformat(U[emp]["end_date"])).days
+
+assert days_since_left("E1011") <= 90 < days_since_left("E1023")
+# Left recently: a disabled account is expected for now, so no finding.
+by_account["email-e1011"]["account_status"] = "disabled"
+# Left long ago: it should have been deleted by now, so a Low clean-up finding.
+by_account["ticketing-e1023"]["account_status"] = "disabled"
+# A disabled account with no owner: Low, not High.
+add("E9003", "Intranet", "viewer", "no", days_ago(300), account="legacy-ftp-e9003", status="disabled")
+
+# ---------- Phase 2, step 2: service accounts ----------
+# Machine accounts have no employee ID. The inventory says who owns each one.
+service_accounts = [
+    # known and owned by an active IT person: fine
+    {"account": "svc-batch-legacy", "owner_employee_id": "E1001", "purpose": "Nightly batch job (legacy ERP)"},
+    {"account": "svc-report-etl", "owner_employee_id": "E1002", "purpose": "Reporting data load"},
+    # the owner has left: High
+    {"account": "svc-backup-job", "owner_employee_id": "E1017", "purpose": "Directory backup"},
+    # the owner is not in the HR list: High
+    {"account": "svc-claims-feed", "owner_employee_id": "E9999", "purpose": "Claims data feed"},
+]
+add("", "Billing-A", "analyst", "no", days_ago(1), account="svc-report-etl")
+add("", "Directory", "admin", "yes", days_ago(1), account="svc-backup-job")
+add("", "Claims-B", "editor", "no", days_ago(2), account="svc-claims-feed")
+
+# ---------- Phase 2, step 3: segregation of duties ----------
+# A person holds a role through a row, so two rows on one system can be a conflict.
+OWN_GROUP_SYSTEMS = {"A": ["Billing-A", "CRM-A", "ERP-A"], "B": ["Claims-B", "Ledger-B", "Risk-B"]}
+
+
+def free_system(emp):
+    """The first system of the person's own group where they have no account yet."""
+    return next(s for s in OWN_GROUP_SYSTEMS[U[emp]["business_group"]] if (emp, s) not in used)
+
+
+def add_role(emp, system, role, suffix, status="enabled"):
+    add(emp, system, role, "no", days_ago(6),
+        account=f"{system.lower()}-{emp.lower()}-{suffix}", status=status)
+
+
+# Requester and approver on one system: High (request_and_approve).
+sys33 = free_system("E1033")
+add_role("E1033", sys33, "requester", "req")
+add_role("E1033", sys33, "approver", "apv")
+# An IT administrator who can also approve on the same system: High (admin_and_approve).
+add_role("E1003", "Directory", "approver", "apv")
+# Editor and approver on one system: Medium (edit_and_approve).
+sys40 = free_system("E1040")
+add_role("E1040", sys40, "editor", "edt")
+add_role("E1040", sys40, "approver", "apv")
+# Requester enabled, approver DISABLED: the person cannot use both, so no finding.
+sys45 = free_system("E1045")
+add_role("E1045", sys45, "requester", "req")
+add_role("E1045", sys45, "approver", "apv", status="disabled")
+
+# ---------- Phase 2, step 4: exceptions ----------
+cross30 = next(r["account"] for r in rows if r["employee_id"] == "E1030"
+               and r["system_group"] not in ("shared", U["E1030"]["business_group"]))
+exceptions = [
+    # Current: the finding is hidden, and listed in suppressed.csv.
+    {"account": cross30, "check": "cross_group_access",
+     "reason": "Covers a cross-group project until the end of Q1",
+     "approved_by": "Head of Sales", "expires": "2027-03-31"},
+    {"account": "directory-e1003", "check": "sod_conflict",
+     "reason": "Compensating control: the Security team reviews every approval",
+     "approved_by": "CISO", "expires": "2027-06-30"},
+    # Expired before the review date: the finding comes back.
+    {"account": "email-e1020", "check": "dormant_account",
+     "reason": "Seasonal user, back in the new year",
+     "approved_by": "Head of HR", "expires": "2026-11-30"},
+    # Matches no finding (this account is not dormant): the tool says so.
+    {"account": "email-e1001", "check": "dormant_account",
+     "reason": "Left over from an old request",
+     "approved_by": "IT Manager", "expires": "2027-06-30"},
+]
+
 # ---------- write ----------
 OUT.mkdir(exist_ok=True)
 with open(OUT / "users.csv", "w", newline="") as f:
@@ -163,6 +243,15 @@ with open(OUT / "users.csv", "w", newline="") as f:
     w.writeheader(); w.writerows(users)
 with open(OUT / "access.csv", "w", newline="") as f:
     w = csv.DictWriter(f, lineterminator="\n", fieldnames=["account", "employee_id", "system", "role",
-                                      "privileged", "last_login", "system_group"])
+                                      "privileged", "last_login", "system_group",
+                                      "account_status"])
     w.writeheader(); w.writerows(rows)
+with open(OUT / "service_accounts.csv", "w", newline="") as f:
+    w = csv.DictWriter(f, lineterminator="\n",
+                       fieldnames=["account", "owner_employee_id", "purpose"])
+    w.writeheader(); w.writerows(service_accounts)
+with open(OUT / "exceptions.csv", "w", newline="") as f:
+    w = csv.DictWriter(f, lineterminator="\n",
+                       fieldnames=["account", "check", "reason", "approved_by", "expires"])
+    w.writeheader(); w.writerows(exceptions)
 print(f"Wrote {len(users)} users and {len(rows)} access rows to {OUT}")

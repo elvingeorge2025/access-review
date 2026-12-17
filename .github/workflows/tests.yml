@@ -43,7 +43,8 @@ jobs:
           set -e
           cat out.txt
           test "$code" -eq 1
-          grep -q "^24 findings: 9 High, 8 Medium, 7 Low" out.txt
+          grep -q "^26 findings: 9 High, 8 Medium, 9 Low" out.txt
+          test -f suppressed.csv
           bash scripts/summary.sh findings.csv
 
       - name: "--fail-on never must always exit 0"

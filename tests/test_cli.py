@@ -112,5 +112,5 @@ def test_sample_data_gives_the_documented_result(capsys):
                         "--output", "out.csv", "--as-of", "2026-12-11"])
     captured = capsys.readouterr()
     assert code == 1
-    assert "24 findings: 9 High, 8 Medium, 7 Low" in captured.out
+    assert "26 findings: 9 High, 8 Medium, 9 Low" in captured.out
     assert "warning:" not in captured.err and "error:" not in captured.err

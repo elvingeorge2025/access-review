@@ -1,0 +1,5 @@
+account,check,reason,approved_by,expires
+claims-b-e1030,cross_group_access,Covers a cross-group project until the end of Q1,Head of Sales,2027-03-31
+directory-e1003,sod_conflict,Compensating control: the Security team reviews every approval,CISO,2027-06-30
+email-e1020,dormant_account,"Seasonal user, back in the new year",Head of HR,2026-11-30
+email-e1001,dormant_account,Left over from an old request,IT Manager,2027-06-30
